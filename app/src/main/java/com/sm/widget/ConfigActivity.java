@@ -47,13 +47,17 @@ public class ConfigActivity extends Activity {
     static final int PICK = 7;
     int thumbGen = 0;
     CheckBox applyAll;
+    BgView bg;
 
     static final int[] PALETTE = {0xFF000000, 0xFF202124, 0xFF3C4043, 0xFFFFFFFF, 0xFFF1F3F4, 0xFF8AB4F8, 0xFF1A73E8,
             0xFF78D9EC, 0xFF81C995, 0xFF188038, 0xFFFDD663, 0xFFFCAD70, 0xFFF28B82, 0xFFD93025, 0xFFFF8BCB, 0xFFC58AF9, 0xFF7E57C2, 0xFFA1887F};
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.edgeToEdge(this);
+        Shapes.load(this);
         ui = new Ui(this);
+        Ui.bars(getWindow(), ui.p);
         Intent in = getIntent();
         widgetId = in.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -68,25 +72,33 @@ public class ConfigActivity extends Activity {
             cfg = Cfg.def(type);
         }
 
+        FrameLayout shell = new FrameLayout(this);
+        bg = new BgView(this);
+        bg.setPalette(ui.p);
+        bg.setEffect(Prefs.effect(this));
+        shell.addView(bg, new FrameLayout.LayoutParams(Ui.MP, Ui.MP));
+        FadeView fade = new FadeView(this);
+        fade.setPalette(ui.p);
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(Ui.MP, ui.dp(110));
+        fl.gravity = Gravity.TOP;
+        shell.addView(fade, fl);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ui.background);
-        root.setOnApplyWindowInsetsListener((v, ins) -> {
-            android.graphics.Insets s = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-            v.setPadding(s.left, s.top, s.right, s.bottom);
-            return WindowInsets.CONSUMED;
-        });
-        setContentView(root);
+        Ui.insetPadding(root, true);
+        shell.addView(root, new FrameLayout.LayoutParams(Ui.MP, Ui.MP));
+        bg.setGlassRoot(root);
+        setContentView(shell);
 
         // заголовок
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(ui.dp(8), ui.dp(8), ui.dp(16), ui.dp(4));
-        TextView back = ui.text("←", 24, ui.onSurface, false);
+        TextView back = ui.text("←", 24, Ui.FG, false);
         back.setPadding(ui.dp(12), ui.dp(4), ui.dp(16), ui.dp(4));
         back.setOnClickListener(v -> finish());
         top.addView(back);
-        top.addView(ui.text(Render.title(type), 22, ui.onSurface, true));
+        top.addView(ui.text(Render.title(type), 22, Ui.FG, true));
         root.addView(top);
 
         // прев'ю
@@ -117,6 +129,16 @@ public class ConfigActivity extends Activity {
         refresh();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (bg != null) bg.start();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (bg != null) bg.stop();
+    }
+
     void refresh() {
         stage.removeAllViews();
         if (type.equals("photo")) {
@@ -138,7 +160,7 @@ public class ConfigActivity extends Activity {
                 int pw = ui.dp(dp[0] * k), ph = ui.dp(dp[1] * k);
                 iv.setImageBitmap(Photos.draw(this, pc, previewSrc, pw, ph, dens * k));
                 stage.addView(iv, l);
-            } catch (Exception e) { stage.addView(ui.text("Помилка прев'ю", 14, Color.WHITE, false)); }
+            } catch (Exception e) { stage.addView(ui.fixedText("Помилка прев'ю", 14, Color.WHITE, false)); }
             return;
         }
         int[] sz = Ui.previewSize(type);
@@ -147,7 +169,7 @@ public class ConfigActivity extends Activity {
         l.gravity = Gravity.CENTER;
         l.leftMargin = l.rightMargin = ui.dp(16);
         try { stage.addView(Render.build(this, cfg, -1).apply(this, stage), l); }
-        catch (Exception e) { stage.addView(ui.text("Помилка прев'ю", 14, Color.WHITE, false)); }
+        catch (Exception e) { stage.addView(ui.fixedText("Помилка прев'ю", 14, Color.WHITE, false)); }
     }
 
     void section(String title, View v) {
@@ -159,9 +181,9 @@ public class ConfigActivity extends Activity {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setText(value);
-        e.setTextColor(ui.onSurface);
-        e.setHintTextColor(ui.muted);
-        e.setBackground(ui.round(ui.surface, 16));
+        e.setTextColor(ui.p.fg);
+        e.setHintTextColor(ui.p.fgMute);
+        e.setBackground(ui.glass(16, false));
         e.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | (multi ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         e.addTextChangedListener(new TextWatcher() {
@@ -206,7 +228,7 @@ public class ConfigActivity extends Activity {
                 section("До чого (у формі «до …»)", input("Наприклад, Нового року", cfg.text1, false, s -> cfg.text1 = s));
                 CheckBox cb = new CheckBox(this);
                 cb.setText("Повторювати щороку (день народження, свята)");
-                cb.setTextColor(ui.onSurface);
+                cb.setTextColor(ui.p.fg);
                 cb.setChecked(cfg.yearly);
                 cb.setOnCheckedChangeListener((v, on) -> { cfg.yearly = on; refresh(); });
                 cb.setPadding(ui.dp(4), ui.dp(8), 0, 0);
@@ -307,7 +329,7 @@ public class ConfigActivity extends Activity {
             public void onStopTrackingTouch(SeekBar s) {}
         });
         body.addView(ob);
-        TextView q = ui.text("Швидко:", 12, ui.muted, false);
+        TextView q = ui.text("Швидко:", 12, Ui.MUTE, false);
         q.setPadding(ui.dp(4), ui.dp(4), 0, ui.dp(4));
         body.addView(q);
         int[] presets = {100, 85, 70, 55};
@@ -317,7 +339,7 @@ public class ConfigActivity extends Activity {
         section("Скляний ефект", ui.chips(new String[]{"Вимк", "Легкий", "Сильний"}, null, cfg.glass, i -> { cfg.glass = i; refresh(); }));
         applyAll = new CheckBox(this);
         applyAll.setText("Застосувати прозорість і скло до всіх моїх фото-віджетів");
-        applyAll.setTextColor(ui.onSurface);
+        applyAll.setTextColor(ui.p.fg);
         applyAll.setPadding(ui.dp(4), ui.dp(8), 0, 0);
         body.addView(applyAll);
 
@@ -329,16 +351,16 @@ public class ConfigActivity extends Activity {
                 i -> cfg.every = i));
         section("Дотик до віджета", ui.chips(new String[]{"Наступне фото", "Відкрити налаштування"}, null, cfg.tap, i -> cfg.tap = i));
         TextView hint = ui.text("Якщо дотик гортає фото, налаштування відкриваються так: довго натисни на віджет → «Налаштувати», або через застосунок SM Widget.",
-                12, ui.muted, false);
+                12, Ui.MUTE, false);
         hint.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), 0);
         body.addView(hint);
     }
 
     void fillThumbs() {
         thumbs.removeAllViews();
-        TextView add = ui.text("+\nДодати", 13, ui.accent, true);
+        TextView add = ui.text("+\nДодати", 13, Ui.ACC, true);
         add.setGravity(Gravity.CENTER);
-        add.setBackground(ui.round(ui.surface, 16));
+        add.setBackground(ui.glass(16, false));
         LinearLayout.LayoutParams al = ui.lp(ui.dp(72), ui.dp(72)); al.rightMargin = ui.dp(8);
         add.setOnClickListener(v -> pick());
         thumbs.addView(add, al);
@@ -354,7 +376,7 @@ public class ConfigActivity extends Activity {
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     iv.setImageBitmap(t);
                     iv.setClipToOutline(true);
-                    iv.setBackground(ui.round(ui.surface, 16));
+                    iv.setBackground(ui.glass(16, false));
                     LinearLayout.LayoutParams l = ui.lp(ui.dp(72), ui.dp(72)); l.rightMargin = ui.dp(8);
                     iv.setOnClickListener(v -> photoMenu(n));
                     thumbs.addView(iv, l);
